@@ -401,4 +401,74 @@ $('machmode').addEventListener('change',()=>{msg='';cursor=0;show()});
 setInterval(show,250);show()})();
 </script>
 <script>if("serviceWorker" in navigator && location.protocol !== "file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(err=>console.warn("Offline setup unavailable",err)));}</script>
+<script>
+(()=>{
+ const root=document.querySelector('main'); if(!root||document.getElementById('learningLab')) return;
+ const style=document.createElement('style');style.textContent=`
+ #learningLab{background:linear-gradient(145deg,#132437f2,#0d1927f5);border:1px solid #2a4055;border-radius:15px;padding:16px;margin:16px 0;color:var(--ink)}
+ #learningLab h2{font-size:14px;color:#f4b64e;letter-spacing:.06em;text-transform:uppercase;margin:0 0 12px}
+ #learningLab .labgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ #learningLab .labbox{background:#0a1724;border:1px solid #263d50;border-radius:11px;padding:12px;min-width:0}
+ #learningLab label{display:block;font-size:12px;color:#a9bdce;margin:0 0 5px}
+ #learningLab input,#learningLab select{width:100%;min-width:0;background:#07121d;color:#e8f0f7;border:1px solid #38516a;border-radius:8px;padding:10px;font:inherit;min-height:42px}
+ #learningLab button{min-height:42px}
+ #learningLab .labrow{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}
+ #learningLab .labrow button{flex:1 1 110px}
+ #learningLab .labresult{white-space:pre-wrap;background:#06111b;border:1px solid #263d50;border-radius:8px;padding:10px;margin-top:9px;color:#cfe0ee;min-height:52px;font:12px/1.55 ui-monospace,monospace;overflow-wrap:anywhere}
+ #learningLab .goodtxt{color:#69e4ad}#learningLab .badtxt{color:#ff9298}
+ @media(max-width:650px){#learningLab .labgrid{grid-template-columns:1fr}}
+ `;document.head.append(style);
+ const section=document.createElement('section');section.id='learningLab';section.innerHTML=`
+ <h2>Program workshop · save, validate & learn</h2>
+ <div class="labgrid">
+  <div class="labbox">
+   <label for="programName">Program name</label><input id="programName" value="My CNC program" maxlength="60">
+   <div class="labrow"><button type="button" id="saveProgram" class="good">Save program</button><button type="button" id="exportProgram">Export .NC</button></div>
+   <label for="savedPrograms" style="margin-top:10px">Saved programs on this device</label><select id="savedPrograms"><option value="">Select a saved program</option></select>
+   <div class="labrow"><button type="button" id="loadProgram">Load selected</button><button type="button" id="deleteProgram" class="danger">Delete selected</button><button type="button" id="importProgram">Import .NC / .TXT</button></div>
+   <input id="programFile" type="file" accept=".nc,.cnc,.tap,.txt,.gcode" hidden>
+   <div class="labresult" id="saveStatus" aria-live="polite">Programs are saved locally in this browser on this device.</div>
+  </div>
+  <div class="labbox">
+   <label for="sampleProgram">Practice examples</label><select id="sampleProgram"><option value="">Choose an example</option><option value="lathe">CNC lathe · facing and turning</option><option value="mill">VMC · contour milling and drilling</option><option value="drill">VMC · drilling cycle G81</option></select>
+   <div class="labrow"><button type="button" id="loadSample">Load example into editor</button><button type="button" id="validateProgram">Check program</button></div>
+   <div class="labresult" id="validationResult" aria-live="polite">Run Check Program to review common formatting issues before simulation.</div>
+  </div>
+  <div class="labbox">
+   <label for="codeSearch">G-code / M-code quick reference</label><input id="codeSearch" placeholder="Try G01, G02, G81, M03..." maxlength="12">
+   <div class="labresult" id="codeMeaning" aria-live="polite">Enter a code to see its training explanation.</div>
+  </div>
+  <div class="labbox">
+   <label>Training notes</label>
+   <div class="labresult">• CNC Lathe and VMC Mill modes use the machine selectors above.\n• The simulator supports a selected subset of Fanuc-style codes.\n• Save/export your programs before clearing browser data.\n• The machine view is a simplified 2D training visualization, not a full 3D CAD/CAM verification system.\n• Never transfer a practice program directly to a real machine without qualified review, tooling/workholding checks, offsets, simulation and a safe dry run.</div>
+  </div>
+ </div>`;
+ const target=root.querySelector('.grid'); if(target)target.before(section);else root.append(section);
+ const $=id=>document.getElementById(id), editor=$('code');
+ const key='cncVmcTrainerProgramsV1';
+ const samples={
+ lathe:`O1001 (LATHE FACING AND TURNING)\nG21 G18 G40 G99\nG50 S2500\nT0101\nG97 S900 M03\nG00 X42 Z2\nM08\nG01 Z0 F0.20\nG01 X0 F0.12\nG00 X42 Z2\nG01 X30 F0.20\nG01 Z-35\nG00 X50 Z5\nM09\nM05\nM30`,
+ mill:`O1002 (VMC PROFILE MILLING)\nG21 G90 G17 G40 G49 G80\nG28 G91 Z0\nT1 M06\nG90 G54 S1800 M03\nG00 X10 Y10\nG43 Z50 H01 M08\nG00 Z5\nG01 Z-2 F80\nG01 X90 F250\nY70\nX10\nY10\nG00 Z50\nM09\nM05\nM30`,
+ drill:`O1003 (VMC DRILLING CYCLE)\nG21 G90 G17 G40 G49 G80\nG28 G91 Z0\nT2 M06\nG90 G54 S1500 M03\nG00 X20 Y20\nG43 Z50 H02 M08\nG00 Z5\nG99 G81 Z-12 R2 F100\nX80\nY60\nX20\nG80\nG00 Z50\nM09\nM05\nM30`
+ };
+ function getPrograms(){try{return JSON.parse(localStorage.getItem(key)||'{}')}catch(e){return {}}}
+ function setPrograms(v){localStorage.setItem(key,JSON.stringify(v));refresh();}
+ function refresh(){const s=$('savedPrograms'),old=s.value;const p=getPrograms();s.innerHTML='<option value="">Select a saved program</option>'+Object.keys(p).sort().map(n=>'<option></option>').join('');[...s.options].slice(1).forEach((o,i)=>{o.value=Object.keys(p).sort()[i];o.textContent=o.value});if(p[old])s.value=old;}
+ function status(t,ok=true){$('saveStatus').textContent=t;$('saveStatus').className='labresult '+(ok?'goodtxt':'badtxt')}
+ $('saveProgram').addEventListener('click',()=>{const n=$('programName').value.trim();if(!n){status('Enter a program name first.',false);return}try{const p=getPrograms();p[n]=editor.value;setPrograms(p);$('savedPrograms').value=n;status('Saved "'+n+'" on this device.')}catch(e){status('Could not save. Browser storage may be full or disabled.',false)}});
+ $('loadProgram').addEventListener('click',()=>{const n=$('savedPrograms').value,p=getPrograms();if(!n||!p[n]){status('Select a saved program first.',false);return}editor.value=p[n];$('programName').value=n;if(typeof reset==='function')reset();status('Loaded "'+n+'" into the editor.');});
+ $('deleteProgram').addEventListener('click',()=>{const n=$('savedPrograms').value,p=getPrograms();if(!n||!p[n]){status('Select a saved program to delete.',false);return}delete p[n];setPrograms(p);status('Deleted "'+n+'" from this device.');});
+ $('exportProgram').addEventListener('click',()=>{const blob=new Blob([editor.value],{type:'text/plain'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(($('programName').value.trim()||'cnc-program').replace(/[^a-z0-9_-]+/gi,'_'))+'.nc';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status('Program exported as an .NC file.');});
+ $('importProgram').addEventListener('click',()=>$('programFile').click());
+ $('programFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{editor.value=String(r.result||'');$('programName').value=f.name.replace(/\.[^.]+$/,'');if(typeof reset==='function')reset();status('Imported '+f.name+'. Review it before running.');e.target.value=''};r.onerror=()=>status('Could not read that file.',false);r.readAsText(f)});
+ $('loadSample').addEventListener('click',()=>{const k=$('sampleProgram').value;if(!k){$('validationResult').textContent='Choose an example first.';return}editor.value=samples[k];$('programName').value=({lathe:'Lathe facing and turning',mill:'VMC profile milling',drill:'VMC drilling cycle'})[k];if(typeof reset==='function')reset();$('validationResult').textContent='Example loaded. Check the machine type and review each block before starting.';});
+ const meanings={G0:'Rapid positioning. The tool moves at rapid traverse and must be kept clear of the workpiece.',G00:'Rapid positioning. The tool moves at rapid traverse and must be kept clear of the workpiece.',G1:'Linear interpolation at the programmed feed rate. Commonly used for straight cutting moves.',G01:'Linear interpolation at the programmed feed rate. Commonly used for straight cutting moves.',G2:'Clockwise circular interpolation in the active plane. Check the arc centre or radius and end point.',G02:'Clockwise circular interpolation in the active plane. Check the arc centre or radius and end point.',G3:'Counter-clockwise circular interpolation in the active plane.',G03:'Counter-clockwise circular interpolation in the active plane.',G17:'Select XY plane, commonly used for VMC milling arcs.',G18:'Select XZ plane, commonly used for CNC lathe work.',G20:'Inch units. This trainer is configured for millimetres and may reject inch-mode programs.',G21:'Metric units, millimetres.',G28:'Return to machine reference position. Exact safe approach depends on machine setup.',G40:'Cancel cutter radius compensation.',G43:'Apply tool length compensation, commonly with an H offset on a mill.',G49:'Cancel tool length compensation.',G54:'Select work coordinate system 1.',G80:'Cancel canned drilling or machining cycle.',G81:'Basic drilling canned cycle. Z is depth, R is retract plane, F is feed.',G83:'Peck drilling canned cycle. Q commonly defines peck depth.',G90:'Absolute programming mode.',G91:'Incremental programming mode.',G96:'Constant surface speed mode, used on lathes when supported.',G97:'Constant spindle RPM mode.',G98:'Canned-cycle return to initial level on many Fanuc-style mills.',G99:'Canned-cycle return to R level on many Fanuc-style mills.',G71:'Lathe rough-turning cycle on supported Fanuc controls. Format varies by control generation.',G70:'Lathe finishing cycle on supported Fanuc controls.',M0:'Program stop. Operator intervention is required to continue.',M00:'Program stop. Operator intervention is required to continue.',M1:'Optional stop, depending on the Optional Stop switch.',M01:'Optional stop, depending on the Optional Stop switch.',M3:'Spindle clockwise.',M03:'Spindle clockwise.',M4:'Spindle counter-clockwise.',M04:'Spindle counter-clockwise.',M5:'Stop spindle.',M05:'Stop spindle.',M6:'Tool change command. Machine-specific tool-change behaviour varies.',M06:'Tool change command. Machine-specific tool-change behaviour varies.',M8:'Coolant ON.',M08:'Coolant ON.',M9:'Coolant OFF.',M09:'Coolant OFF.',M30:'End program and reset/rewind on many controls.'};
+ $('codeSearch').addEventListener('input',()=>{const q=$('codeSearch').value.toUpperCase().replace(/\s/g,'');$('codeMeaning').textContent=q?(meanings[q]||'No quick-reference entry. Check the machine/control manual and the simulator supported-code list.'):'Enter a code to see its training explanation.'});
+ $('validateProgram').addEventListener('click',()=>{const lines=editor.value.split(/\r?\n/),issues=[],knownG=new Set(['0','00','1','01','2','02','3','03','4','17','18','20','21','28','40','43','49','50','54','70','71','80','81','83','90','91','96','97','98','99']),knownM=new Set(['0','00','1','01','2','02','3','03','4','04','5','05','6','06','8','08','9','09','30']);let hasEnd=false;
+ lines.forEach((raw,i)=>{let t=raw.replace(/\(.*?\)/g,'').replace(/;.*/,'').trim().toUpperCase();if(!t||t.startsWith('%')||/^O\d+/.test(t))return;if(!/^[\w.\s+\-\/()]+$/.test(t))issues.push('Line '+(i+1)+': contains unusual characters.');const re=/([A-Z])\s*([+-]?\d*\.?\d+)/g;let m,rest=t;while((m=re.exec(t))){rest=rest.replace(m[0],' ');if(m[1]==='G'&&!knownG.has(String(+m[2])))issues.push('Line '+(i+1)+': G'+m[2]+' is not in this trainer quick-check list.');if(m[1]==='M'&&!knownM.has(String(+m[2])))issues.push('Line '+(i+1)+': M'+m[2]+' is not in this trainer quick-check list.');}if(rest.trim())issues.push('Line '+(i+1)+': could not parse '+rest.trim()+'.');if(/\bM0?2\b|\bM30\b/.test(t))hasEnd=true;});
+ if(!hasEnd)issues.push('No M02 or M30 end block detected.');const out=issues.length?'Review these items:\n'+issues.slice(0,12).join('\n')+(issues.length>12?'\n…and '+(issues.length-12)+' more.':''):'Basic format check passed. This is not a complete program verification.';$('validationResult').textContent=out;$('validationResult').className='labresult '+(issues.length?'badtxt':'goodtxt');});
+ refresh();
+})();
+
+</script>
 </body></html>
