@@ -269,80 +269,84 @@ function advance(dt){
 
 function draw3D(){
  const c=$('cv3d'); if(!c)return;
- const ctx=c.getContext('2d'),W=c.width,H=c.height,l=mode==='l',p=S.p;
- ctx.clearRect(0,0,W,H);
- const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#172d3d');grad.addColorStop(1,'#08131e');
- ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
- // subtle floor grid
+ const ctx=c.getContext('2d'),W=c.width,Hh=c.height,l=mode==='l',p=S.p;
+ ctx.clearRect(0,0,W,Hh);
+ const grad=ctx.createLinearGradient(0,0,0,Hh);grad.addColorStop(0,'#172d3d');grad.addColorStop(1,'#08131e');
+ ctx.fillStyle=grad;ctx.fillRect(0,0,W,Hh);
  ctx.strokeStyle='rgba(137,173,196,.13)';ctx.lineWidth=1;
  for(let i=0;i<9;i++){ctx.beginPath();ctx.moveTo(20,250+i*12);ctx.lineTo(620,250+i*12);ctx.stroke()}
  ctx.fillStyle='#a9bdca';ctx.font='12px ui-monospace,monospace';
- const poly=(pts,fill,stroke='#8ba2b4')=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1.4;ctx.stroke()};
+ const poly=(pts,fill,stroke='#8ba2b4')=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1.2;ctx.stroke()};
  if(l){
-  // Lathe bed and headstock
   poly([[55,245],[570,245],[610,278],[90,278]],'#344b5b');
   poly([[70,205],[180,205],[205,245],[70,245]],'#506778');
   poly([[70,205],[95,180],[205,180],[180,205]],'#708696');
   poly([[180,205],[205,180],[205,220],[180,245]],'#263b4a');
-  // Chuck face and jaws
   ctx.fillStyle='#899ba7';ctx.beginPath();ctx.ellipse(190,190,22,34,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#d2dce2';ctx.stroke();
   for(let a=0;a<3;a++){const t=a*Math.PI*2/3;ctx.strokeStyle='#344957';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(190,190);ctx.lineTo(190+Math.cos(t)*18,190+Math.sin(t)*28);ctx.stroke()}
-  // Cylindrical stock, with isometric end ellipse
-  const left=212,right=490,cy=178,ry=31;
-  ctx.fillStyle='#879aa6';ctx.fillRect(left,cy-ry,right-left,ry*2);
-  ctx.fillStyle='#b5c4cc';ctx.beginPath();ctx.ellipse(left,cy,11,ry,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#687e8d';ctx.beginPath();ctx.ellipse(right,cy,11,ry,0,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#d4e0e6';ctx.beginPath();ctx.ellipse(right,cy,11,ry,0,0,Math.PI*2);ctx.stroke();
-  // Tool slide and holder
+  // Render the actual remaining turning profile from R[] as a segmented cylindrical surface.
+  const left=212,right=490,cy=178,scale=1.24,step=2;
+  for(let x=0;x<405;x+=step){
+   const r1=Math.max(0,R[x]||0),r2=Math.max(0,R[Math.min(405,x+step)]||0);
+   const xx1=left+(x/405)*(right-left),xx2=left+(Math.min(405,x+step)/405)*(right-left);
+   const y1=cy-r1*scale,y2=cy-r2*scale,b1=cy+r1*scale,b2=cy+r2*scale;
+   const avg=(r1+r2)/2;
+   const shade=Math.max(55,Math.min(190,105+avg*2));
+   poly([[xx1,y1],[xx2,y2],[xx2,b2],[xx1,b1]],`rgb(${shade},${shade+12},${Math.min(220,shade+25)})`,'rgba(12,25,35,.35)');
+  }
+  // End face follows the current stock radius.
+  const endR=Math.max(0,R[405]||0)*scale;
+  ctx.fillStyle='#aebdc6';ctx.beginPath();ctx.ellipse(right,cy,10,Math.max(1,endR),0,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#e0e8ed';ctx.stroke();
+  // Cutting tool and slide
   poly([[365,245],[435,245],[455,225],[385,225]],'#566d7c');
-  const tx=Math.max(235,Math.min(520,490+(p.z*3.35)));
-  const ty=cy+Math.max(-55,Math.min(55,(25-p.x/2)*1.65));
+  const tx=Math.max(225,Math.min(525,490+((p.z+80)/81.2)*-278));
+  const ty=cy+Math.max(-58,Math.min(58,(25-p.x/2)*1.65));
   poly([[tx-17,ty-72],[tx+18,ty-72],[tx+18,ty-13],[tx-17,ty-13]],'#b3c1c9');
   poly([[tx-17,ty-13],[tx+18,ty-13],[tx+6,ty+2],[tx-6,ty+2]],'#f2a93b','#ffd58b');
-  ctx.strokeStyle='#ffd166';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(205,cy);ctx.lineTo(tx,cy);ctx.stroke();ctx.setLineDash([]);
-  ctx.fillStyle='#f4bd61';ctx.fillText('CNC LATHE · X / Z',24,28);
-  ctx.fillStyle='#dbe6ed';ctx.fillText('Chuck',118,135);ctx.fillText('Workpiece Ø50',300,130);ctx.fillText('Tool T'+S.tool,tx-28,ty-83);
+  ctx.fillStyle='#f4bd61';ctx.fillText('CNC LATHE · LIVE STOCK PROFILE',24,28);
+  ctx.fillStyle='#dbe6ed';ctx.fillText('Chuck',118,135);ctx.fillText('Cut profile updates from R[]',300,130);ctx.fillText('Tool T'+S.tool,tx-28,ty-83);
   ctx.fillStyle='#8ee2c4';ctx.fillText('Z axis  →',500,315);ctx.fillText('X axis  ↕',24,315);
+  ctx.fillStyle='#f4bd61';ctx.fillText('Remaining radius varies along Z',230,330);
  }else{
-  // VMC table
+  // VMC table and its T slots
   poly([[72,264],[405,264],[585,190],[250,190]],'#536a79');
   poly([[72,264],[405,264],[405,286],[72,286]],'#293e4d');
   poly([[405,264],[585,190],[585,212],[405,286]],'#344b5a');
-  // T slots
   ctx.strokeStyle='#a0b0ba';ctx.lineWidth=2;
   for(let k=0;k<5;k++){const y=207+k*12;ctx.beginPath();ctx.moveTo(118,y+48);ctx.lineTo(448,y-28);ctx.stroke()}
-  // Stock block in isometric projection
-  const P=(x,y,z)=>[210+(x-y)*2.25,165+(x+y)*.92-z*2.5];
-  const a=P(0,0,0),b=P(100,0,0),d=P(0,80,0),e=P(100,80,0);
-  const az=P(0,0,-20),bz=P(100,0,-20),dz=P(0,80,-20),ez=P(100,80,-20);
-  poly([a,b,e,d],'#c0ccd3','#e0e8ed');
-  poly([d,e,ez,dz],'#657d8c');
-  poly([b,e,ez,bz],'#8297a4');
-  // pocket surface cue
-  ctx.strokeStyle='rgba(40,59,73,.8)';ctx.lineWidth=2;ctx.strokeRect(0,0,0,0);
+  const P=(x,y,z)=>[210+(x-y)*2.25,165+(x+y)*.92+z*2.5];
+  // Draw depth-mapped stock surface tiles from the simulator's H[] removal grid.
+  const nx=20,ny=16,dx=100/nx,dy=80/ny;
+  for(let j=ny-1;j>=0;j--)for(let i=0;i<nx;i++){
+   let depth=0,count=0;
+   for(let yy=j*10;yy<Math.min(160,j*10+10);yy+=2)for(let xx=i*10;xx<Math.min(200,i*10+10);xx+=2){depth+=H[yy*200+xx]||0;count++}
+   depth=count?depth/count:0;
+   const z=-Math.min(20,depth),q1=P(i*dx,j*dy,z),q2=P((i+1)*dx,j*dy,z),q3=P((i+1)*dx,(j+1)*dy,z),q4=P(i*dx,(j+1)*dy,z);
+   const tone=Math.max(55,Math.min(205,190-depth*5));
+   const col=depth>.15?`rgb(${tone},${Math.max(65,tone-22)},${Math.max(75,tone-35)})`:'#c0ccd3';
+   poly([q1,q2,q3,q4],col,'rgba(28,44,56,.38)');
+  }
+  // Stock front and right faces, with visible depth below the top plane.
+  poly([P(0,80,0),P(100,80,0),P(100,80,-20),P(0,80,-20)],'#657d8c');
+  poly([P(100,0,0),P(100,80,0),P(100,80,-20),P(100,0,-20)],'#8297a4');
   const tool=P(Math.max(0,Math.min(100,p.x)),Math.max(0,Math.min(80,p.y)),Math.max(-8,Math.min(55,p.z)));
-  const angle=performance.now()/150;
   ctx.save();ctx.translate(tool[0],tool[1]-50);
   ctx.fillStyle='#aebdc6';ctx.fillRect(-12,-5,24,62);
   ctx.fillStyle='#e0e8ed';ctx.fillRect(-8,48,16,17);
-  ctx.strokeStyle='#f2a93b';ctx.lineWidth=3;
-  ctx.beginPath();ctx.ellipse(0,66,7,3,0,0,Math.PI*2);ctx.stroke();
-  ctx.strokeStyle='#f2a93b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-17,15);ctx.lineTo(17,15);ctx.stroke();
+  ctx.strokeStyle='#f2a93b';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,66,7,3,0,0,Math.PI*2);ctx.stroke();
   ctx.restore();
-  // spindle head
   ctx.fillStyle='#526c7d';ctx.fillRect(tool[0]-23,tool[1]-113,46,46);
   ctx.fillStyle='#9eafb9';ctx.fillRect(tool[0]-12,tool[1]-67,24,18);
-  ctx.fillStyle='#f4bd61';ctx.fillText('VMC MILL · X / Y / Z',24,28);
-  ctx.fillStyle='#dbe6ed';ctx.fillText('Stock 100 × 80 × 20 mm',335,95);ctx.fillText('Tool T'+S.tool,tool[0]+18,tool[1]-88);
+  ctx.fillStyle='#f4bd61';ctx.fillText('VMC MILL · LIVE POCKET / SLOT DEPTH',24,28);
+  ctx.fillStyle='#dbe6ed';ctx.fillText('Depth shading from H[]',370,95);ctx.fillText('Tool T'+S.tool,tool[0]+18,tool[1]-88);
   ctx.fillStyle='#8ee2c4';ctx.fillText('X →',520,320);ctx.fillText('Y ↗',24,320);ctx.fillText('Z ↕',24,338);
+  ctx.fillStyle='#f4bd61';ctx.fillText('Darker cells = deeper cut',360,330);
  }
- // Current machine readout
- ctx.fillStyle='rgba(4,12,19,.72)';ctx.fillRect(440,8,190,30);
+ ctx.fillStyle='rgba(4,12,19,.78)';ctx.fillRect(430,8,200,30);
  ctx.fillStyle='#8ee2c4';ctx.font='11px ui-monospace,monospace';
- ctx.fillText('X '+p.x.toFixed(2)+'  '+(l?'Z ':'Y ')+(l?p.z:p.y).toFixed(2),450,27);
- $('view3dMode').textContent='View: '+(l?'CNC Lathe · isometric':'VMC Mill · isometric');
+ ctx.fillText('X '+p.x.toFixed(2)+'  '+(l?'Z ':'Y ')+(l?p.z:p.y).toFixed(2),440,27);
+ $('view3dMode').textContent='View: '+(l?'CNC Lathe · live cut profile':'VMC Mill · live material depth');
 }
-
 function draw(){
  const l=mode=='l',p=S.p;g.clearRect(0,0,cv.width,cv.height);g.lineWidth=1;
  if(l){const X=z=>(z+100)*4+10,Y=r=>240-r*4;
