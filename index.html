@@ -5,7 +5,7 @@
 <meta name="description" content="Offline CNC and VMC Fanuc-style G-code learning simulator.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<title>CNC and VMC G-code Trainer</title>
+<title>CNC and VMC G-code Trainer V3</title>
 <meta name="claude:search" content="A practice simulator for Fanuc-style G-code. Run a program on a CNC lathe or a VMC mill, watch material being removed, and read what each block does.">
 <style>
 :root{--bg:#08111c;--card:#101d2b;--card2:#142538;--ink:#e8f0f7;--mut:#91a4b8;--line:#263b50;--acc:#f2a93b;--cyan:#39c6d8;--green:#25b982;--red:#ef5b65;color-scheme:dark}
@@ -21,7 +21,7 @@ button.on,button.selected{background:linear-gradient(135deg,#f8bb58,#e9902b);bor
 button.good{background:#126a55;border-color:#1d9978;color:#eafff7}button.danger{background:#8f2935;border-color:#d34e5c;color:#fff}
 .row{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}.grid{display:grid;gap:14px;align-items:start}
 @media(min-width:900px){.grid{grid-template-columns:minmax(0,1fr) minmax(390px,.92fr)}.view{order:2}}
-canvas{width:100%;background:linear-gradient(145deg,#152737,#0b1520);border:1px solid #294257;border-radius:13px;display:block;box-shadow:inset 0 1px #ffffff0a}
+#cv3d{width:100%;height:auto;aspect-ratio:16/9;background:linear-gradient(145deg,#182d3d,#0a1521);border:1px solid #294257;border-radius:13px;display:block}canvas{width:100%;background:linear-gradient(145deg,#152737,#0b1520);border:1px solid #294257;border-radius:13px;display:block;box-shadow:inset 0 1px #ffffff0a}
 textarea{width:100%;height:clamp(300px,43vw,520px);font:13px/1.65 'SFMono-Regular',Consolas,monospace;background:#07121d;color:#d8e9f5;border:1px solid #2b4359;border-radius:12px;padding:14px;tab-size:2;box-shadow:inset 0 3px 12px #0004;resize:vertical}
 .dro{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#263d50;border:1px solid #263d50;border-radius:10px;overflow:hidden;margin-top:10px}
 .dro div{background:#071a18;color:#68f0ad;padding:9px 10px;font:600 13px ui-monospace,monospace;letter-spacing:.02em}
@@ -74,7 +74,7 @@ input[type=range]{accent-color:var(--acc)}
 
 <div class="row"><button id="tl">1. CNC lathe</button><button id="tm">2. VMC mill</button></div>
 <div class="grid">
-<div class="view"><canvas id="cv" width="640" height="360" aria-label="Machine view"></canvas>
+<div class="view"><section class="panel" id="threeDPanel" style="margin-top:0"><h2>Isometric machine simulation · V3</h2><canvas id="cv3d" width="640" height="360" aria-label="Isometric 3D-style CNC or VMC machine simulation"></canvas><div class="controlreadout"><span id="view3dMode">View: CNC Lathe</span><span>Tool position follows the running G-code</span></div><small>Educational isometric visualization. Geometry and material removal are simplified, not CAD/CAM-grade verification.</small></section><canvas id="cv" width="640" height="360" aria-label="2D machining process view"></canvas>
 <div class="dro" id="dro"></div><div id="info" aria-live="polite"></div></div>
 <div><textarea id="code" spellcheck="false" aria-label="G-code program"></textarea>
 <div class="row"><button id="run">Cycle start</button><button id="step">Single block</button><button id="hold">Feed hold</button><button id="reset">Reset</button>
@@ -266,6 +266,83 @@ function advance(dt){
   S.p={x:p.x+(to.x-p.x)*k,y:p.y+(to.y-p.y)*k,z:p.z+(to.z-p.z)*k};
   cut(S.p,cur.rapid);budget-=step/rate;S.time+=step/rate;
   if(d-step<1e-6){S.p={...to};if(++cur.i>=cur.pts.length)cur=null}}}
+
+function draw3D(){
+ const c=$('cv3d'); if(!c)return;
+ const ctx=c.getContext('2d'),W=c.width,H=c.height,l=mode==='l',p=S.p;
+ ctx.clearRect(0,0,W,H);
+ const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#172d3d');grad.addColorStop(1,'#08131e');
+ ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ // subtle floor grid
+ ctx.strokeStyle='rgba(137,173,196,.13)';ctx.lineWidth=1;
+ for(let i=0;i<9;i++){ctx.beginPath();ctx.moveTo(20,250+i*12);ctx.lineTo(620,250+i*12);ctx.stroke()}
+ ctx.fillStyle='#a9bdca';ctx.font='12px ui-monospace,monospace';
+ const poly=(pts,fill,stroke='#8ba2b4')=>{ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=1.4;ctx.stroke()};
+ if(l){
+  // Lathe bed and headstock
+  poly([[55,245],[570,245],[610,278],[90,278]],'#344b5b');
+  poly([[70,205],[180,205],[205,245],[70,245]],'#506778');
+  poly([[70,205],[95,180],[205,180],[180,205]],'#708696');
+  poly([[180,205],[205,180],[205,220],[180,245]],'#263b4a');
+  // Chuck face and jaws
+  ctx.fillStyle='#899ba7';ctx.beginPath();ctx.ellipse(190,190,22,34,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#d2dce2';ctx.stroke();
+  for(let a=0;a<3;a++){const t=a*Math.PI*2/3;ctx.strokeStyle='#344957';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(190,190);ctx.lineTo(190+Math.cos(t)*18,190+Math.sin(t)*28);ctx.stroke()}
+  // Cylindrical stock, with isometric end ellipse
+  const left=212,right=490,cy=178,ry=31;
+  ctx.fillStyle='#879aa6';ctx.fillRect(left,cy-ry,right-left,ry*2);
+  ctx.fillStyle='#b5c4cc';ctx.beginPath();ctx.ellipse(left,cy,11,ry,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#687e8d';ctx.beginPath();ctx.ellipse(right,cy,11,ry,0,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#d4e0e6';ctx.beginPath();ctx.ellipse(right,cy,11,ry,0,0,Math.PI*2);ctx.stroke();
+  // Tool slide and holder
+  poly([[365,245],[435,245],[455,225],[385,225]],'#566d7c');
+  const tx=Math.max(235,Math.min(520,490+(p.z*3.35)));
+  const ty=cy+Math.max(-55,Math.min(55,(25-p.x/2)*1.65));
+  poly([[tx-17,ty-72],[tx+18,ty-72],[tx+18,ty-13],[tx-17,ty-13]],'#b3c1c9');
+  poly([[tx-17,ty-13],[tx+18,ty-13],[tx+6,ty+2],[tx-6,ty+2]],'#f2a93b','#ffd58b');
+  ctx.strokeStyle='#ffd166';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(205,cy);ctx.lineTo(tx,cy);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#f4bd61';ctx.fillText('CNC LATHE · X / Z',24,28);
+  ctx.fillStyle='#dbe6ed';ctx.fillText('Chuck',118,135);ctx.fillText('Workpiece Ø50',300,130);ctx.fillText('Tool T'+S.tool,tx-28,ty-83);
+  ctx.fillStyle='#8ee2c4';ctx.fillText('Z axis  →',500,315);ctx.fillText('X axis  ↕',24,315);
+ }else{
+  // VMC table
+  poly([[72,264],[405,264],[585,190],[250,190]],'#536a79');
+  poly([[72,264],[405,264],[405,286],[72,286]],'#293e4d');
+  poly([[405,264],[585,190],[585,212],[405,286]],'#344b5a');
+  // T slots
+  ctx.strokeStyle='#a0b0ba';ctx.lineWidth=2;
+  for(let k=0;k<5;k++){const y=207+k*12;ctx.beginPath();ctx.moveTo(118,y+48);ctx.lineTo(448,y-28);ctx.stroke()}
+  // Stock block in isometric projection
+  const P=(x,y,z)=>[210+(x-y)*2.25,165+(x+y)*.92-z*2.5];
+  const a=P(0,0,0),b=P(100,0,0),d=P(0,80,0),e=P(100,80,0);
+  const az=P(0,0,-20),bz=P(100,0,-20),dz=P(0,80,-20),ez=P(100,80,-20);
+  poly([a,b,e,d],'#c0ccd3','#e0e8ed');
+  poly([d,e,ez,dz],'#657d8c');
+  poly([b,e,ez,bz],'#8297a4');
+  // pocket surface cue
+  ctx.strokeStyle='rgba(40,59,73,.8)';ctx.lineWidth=2;ctx.strokeRect(0,0,0,0);
+  const tool=P(Math.max(0,Math.min(100,p.x)),Math.max(0,Math.min(80,p.y)),Math.max(-8,Math.min(55,p.z)));
+  const angle=performance.now()/150;
+  ctx.save();ctx.translate(tool[0],tool[1]-50);
+  ctx.fillStyle='#aebdc6';ctx.fillRect(-12,-5,24,62);
+  ctx.fillStyle='#e0e8ed';ctx.fillRect(-8,48,16,17);
+  ctx.strokeStyle='#f2a93b';ctx.lineWidth=3;
+  ctx.beginPath();ctx.ellipse(0,66,7,3,0,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle='#f2a93b';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-17,15);ctx.lineTo(17,15);ctx.stroke();
+  ctx.restore();
+  // spindle head
+  ctx.fillStyle='#526c7d';ctx.fillRect(tool[0]-23,tool[1]-113,46,46);
+  ctx.fillStyle='#9eafb9';ctx.fillRect(tool[0]-12,tool[1]-67,24,18);
+  ctx.fillStyle='#f4bd61';ctx.fillText('VMC MILL · X / Y / Z',24,28);
+  ctx.fillStyle='#dbe6ed';ctx.fillText('Stock 100 × 80 × 20 mm',335,95);ctx.fillText('Tool T'+S.tool,tool[0]+18,tool[1]-88);
+  ctx.fillStyle='#8ee2c4';ctx.fillText('X →',520,320);ctx.fillText('Y ↗',24,320);ctx.fillText('Z ↕',24,338);
+ }
+ // Current machine readout
+ ctx.fillStyle='rgba(4,12,19,.72)';ctx.fillRect(440,8,190,30);
+ ctx.fillStyle='#8ee2c4';ctx.font='11px ui-monospace,monospace';
+ ctx.fillText('X '+p.x.toFixed(2)+'  '+(l?'Z ':'Y ')+(l?p.z:p.y).toFixed(2),450,27);
+ $('view3dMode').textContent='View: '+(l?'CNC Lathe · isometric':'VMC Mill · isometric');
+}
+
 function draw(){
  const l=mode=='l',p=S.p;g.clearRect(0,0,cv.width,cv.height);g.lineWidth=1;
  if(l){const X=z=>(z+100)*4+10,Y=r=>240-r*4;
@@ -282,7 +359,7 @@ function draw(){
   g.strokeStyle='#ffa53d';g.lineWidth=3;g.beginPath();g.arc(x,y,r,0,7);g.moveTo(x-6,y);g.lineTo(x+6,y);g.moveTo(x,y-6);g.lineTo(x,y+6);g.stroke();
   g.fillStyle='#fff';g.fillText('X0 Y0',40,434);g.fillText('Top view, darker means deeper',250,434)}
  const d=[['X',p.x.toFixed(3)],l?['Z',p.z.toFixed(3)]:['Y',p.y.toFixed(3)],l?['RPM',Math.round(S.on?rpm():0)]:['Z',p.z.toFixed(3)],['F',S.f],['T',S.tool],l?['COOL',S.cool?'ON':'OFF']:['RPM',S.on?S.s:0]];
- $('dro').innerHTML=d.map(a=>`<div>${a[0]} ${a[1]}</div>`).join('');if(typeof panelState==='function')panelState()}
+ $('dro').innerHTML=d.map(a=>`<div>${a[0]} ${a[1]}</div>`).join('');draw3D();if(typeof panelState==='function')panelState()}
 function frame(t){
  const dt=Math.min(.05,(t-last)/1000||0);last=t;
  if(running){try{advance(dt)}catch(e){alarm(e)}draw()}
@@ -440,7 +517,7 @@ setInterval(show,250);show()})();
   </div>
   <div class="labbox">
    <label>Training notes</label>
-   <div class="labresult">• CNC Lathe and VMC Mill modes use the machine selectors above.\n• The simulator supports a selected subset of Fanuc-style codes.\n• Save/export your programs before clearing browser data.\n• The machine view is a simplified 2D training visualization, not a full 3D CAD/CAM verification system.\n• Never transfer a practice program directly to a real machine without qualified review, tooling/workholding checks, offsets, simulation and a safe dry run.</div>
+   <div class="labresult">• CNC Lathe and VMC Mill modes use the machine selectors above.\n• The simulator supports a selected subset of Fanuc-style codes.\n• Save/export your programs before clearing browser data.\n• The new V3 viewport is an educational isometric 3D-style visualization, not a full CAD/CAM verification system.\n• Never transfer a practice program directly to a real machine without qualified review, tooling/workholding checks, offsets, simulation and a safe dry run.</div>
   </div>
  </div>`;
  const target=root.querySelector('.grid'); if(target)target.before(section);else root.append(section);
